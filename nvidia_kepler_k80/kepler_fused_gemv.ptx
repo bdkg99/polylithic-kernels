@@ -1,0 +1,175 @@
+// ==============================================================================
+// PSC KEPLER K80 FUSED 2-BIT GEMV PTX KERNEL (sm_37 GK210)
+// Unpacks all 16 two-bit weights per 32-bit word in registers via bfe.u32,
+// fuses per-row FP32 scale & bias, and accumulates directly via fma.rn.f32.
+// ==============================================================================
+
+.version 6.0
+.target sm_37
+.address_size 64
+
+.visible .entry kepler_gemv_2bit_fused(
+    .param .u64 param_packed_w,
+    .param .u64 param_scales,
+    .param .u64 param_biases,
+    .param .u64 param_x,
+    .param .u64 param_y,
+    .param .s32 param_rows,
+    .param .s32 param_cols
+)
+{
+    .reg .pred  %p<4>;
+    .reg .b32   %r<32>;
+    .reg .f32   %f<32>;
+    .reg .b64   %rd<16>;
+
+    mov.u32     %r0, %ctaid.x;
+    mov.u32     %r1, %ntid.x;
+    mov.u32     %r2, %tid.x;
+    mad.lo.s32  %r3, %r0, %r1, %r2;
+
+    ld.param.s32 %r4, [param_rows];
+    setp.ge.s32 %p0, %r3, %r4;
+    @%p0 bra    L_exit;
+
+    ld.param.u64 %rd0, [param_packed_w];
+    ld.param.u64 %rd1, [param_scales];
+    ld.param.u64 %rd2, [param_biases];
+    ld.param.u64 %rd3, [param_x];
+    ld.param.u64 %rd4, [param_y];
+    ld.param.s32 %r5, [param_cols];
+
+    shr.s32     %r6, %r5, 4;
+
+    mul.wide.s32 %rd5, %r3, 4;
+    add.u64     %rd6, %rd1, %rd5;
+    ld.global.f32 %f0, [%rd6];
+    add.u64     %rd7, %rd2, %rd5;
+    ld.global.f32 %f1, [%rd7];
+
+    mul.lo.s32  %r7, %r3, %r6;
+    mul.wide.s32 %rd8, %r7, 4;
+    add.u64     %rd9, %rd0, %rd8;
+
+    mov.f32     %f2, 0f00000000;
+    mov.s32     %r8, 0;
+
+L_loop_packed_col:
+    setp.ge.s32 %p1, %r8, %r6;
+    @%p1 bra    L_store_result;
+
+    mul.wide.s32 %rd10, %r8, 4;
+    add.u64     %rd11, %rd9, %rd10;
+    ld.global.u32 %r9, [%rd11];
+
+    shl.b32     %r10, %r8, 4;
+    mul.wide.s32 %rd12, %r10, 4;
+    add.u64     %rd13, %rd3, %rd12;
+
+    bfe.u32     %r11, %r9, 0, 2;
+    cvt.rn.f32.u32 %f3, %r11;
+    fma.rn.f32  %f4, %f3, %f0, %f1;
+    ld.global.f32 %f5, [%rd13];
+    fma.rn.f32  %f2, %f4, %f5, %f2;
+
+    bfe.u32     %r12, %r9, 2, 2;
+    cvt.rn.f32.u32 %f6, %r12;
+    fma.rn.f32  %f7, %f6, %f0, %f1;
+    ld.global.f32 %f8, [%rd13+4];
+    fma.rn.f32  %f2, %f7, %f8, %f2;
+
+    bfe.u32     %r13, %r9, 4, 2;
+    cvt.rn.f32.u32 %f9, %r13;
+    fma.rn.f32  %f10, %f9, %f0, %f1;
+    ld.global.f32 %f11, [%rd13+8];
+    fma.rn.f32  %f2, %f10, %f11, %f2;
+
+    bfe.u32     %r14, %r9, 6, 2;
+    cvt.rn.f32.u32 %f12, %r14;
+    fma.rn.f32  %f13, %f12, %f0, %f1;
+    ld.global.f32 %f14, [%rd13+12];
+    fma.rn.f32  %f2, %f13, %f14, %f2;
+
+    bfe.u32     %r15, %r9, 8, 2;
+    cvt.rn.f32.u32 %f15, %r15;
+    fma.rn.f32  %f16, %f15, %f0, %f1;
+    ld.global.f32 %f17, [%rd13+16];
+    fma.rn.f32  %f2, %f16, %f17, %f2;
+
+    bfe.u32     %r16, %r9, 10, 2;
+    cvt.rn.f32.u32 %f18, %r16;
+    fma.rn.f32  %f19, %f18, %f0, %f1;
+    ld.global.f32 %f20, [%rd13+20];
+    fma.rn.f32  %f2, %f19, %f20, %f2;
+
+    bfe.u32     %r17, %r9, 12, 2;
+    cvt.rn.f32.u32 %f21, %r17;
+    fma.rn.f32  %f22, %f21, %f0, %f1;
+    ld.global.f32 %f23, [%rd13+24];
+    fma.rn.f32  %f2, %f22, %f23, %f2;
+
+    bfe.u32     %r18, %r9, 14, 2;
+    cvt.rn.f32.u32 %f24, %r18;
+    fma.rn.f32  %f25, %f24, %f0, %f1;
+    ld.global.f32 %f26, [%rd13+28];
+    fma.rn.f32  %f2, %f25, %f26, %f2;
+
+    bfe.u32     %r19, %r9, 16, 2;
+    cvt.rn.f32.u32 %f27, %r19;
+    fma.rn.f32  %f28, %f27, %f0, %f1;
+    ld.global.f32 %f29, [%rd13+32];
+    fma.rn.f32  %f2, %f28, %f29, %f2;
+
+    bfe.u32     %r20, %r9, 18, 2;
+    cvt.rn.f32.u32 %f30, %r20;
+    fma.rn.f32  %f31, %f30, %f0, %f1;
+    ld.global.f32 %f3, [%rd13+36];
+    fma.rn.f32  %f2, %f31, %f3, %f2;
+
+    bfe.u32     %r21, %r9, 20, 2;
+    cvt.rn.f32.u32 %f4, %r21;
+    fma.rn.f32  %f5, %f4, %f0, %f1;
+    ld.global.f32 %f6, [%rd13+40];
+    fma.rn.f32  %f2, %f5, %f6, %f2;
+
+    bfe.u32     %r22, %r9, 22, 2;
+    cvt.rn.f32.u32 %f7, %r22;
+    fma.rn.f32  %f8, %f7, %f0, %f1;
+    ld.global.f32 %f9, [%rd13+44];
+    fma.rn.f32  %f2, %f8, %f9, %f2;
+
+    bfe.u32     %r23, %r9, 24, 2;
+    cvt.rn.f32.u32 %f10, %r23;
+    fma.rn.f32  %f11, %f10, %f0, %f1;
+    ld.global.f32 %f12, [%rd13+48];
+    fma.rn.f32  %f2, %f11, %f12, %f2;
+
+    bfe.u32     %r24, %r9, 26, 2;
+    cvt.rn.f32.u32 %f13, %r24;
+    fma.rn.f32  %f14, %f13, %f0, %f1;
+    ld.global.f32 %f15, [%rd13+52];
+    fma.rn.f32  %f2, %f14, %f15, %f2;
+
+    bfe.u32     %r25, %r9, 28, 2;
+    cvt.rn.f32.u32 %f16, %r25;
+    fma.rn.f32  %f17, %f16, %f0, %f1;
+    ld.global.f32 %f18, [%rd13+56];
+    fma.rn.f32  %f2, %f17, %f18, %f2;
+
+    bfe.u32     %r26, %r9, 30, 2;
+    cvt.rn.f32.u32 %f19, %r26;
+    fma.rn.f32  %f20, %f19, %f0, %f1;
+    ld.global.f32 %f21, [%rd13+60];
+    fma.rn.f32  %f2, %f20, %f21, %f2;
+
+    add.s32     %r8, %r8, 1;
+    bra         L_loop_packed_col;
+
+L_store_result:
+    mul.wide.s32 %rd14, %r3, 4;
+    add.u64     %rd15, %rd4, %rd14;
+    st.global.f32 [%rd15], %f2;
+
+L_exit:
+    ret;
+}
